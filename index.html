@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="Interaktiver 3D-Stromkreis (Sek I, Physik): Einfach-, Reihen- und Parallelschaltung mit Elektronenfluss, Spannungspotenzial, anklickbarem Schalter und herausdrehbaren Glühlampen." />
+  <meta name="theme-color" content="#152338" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Stromkreis 3D" />
+  <title>Stromkreis 3D · Sek I Physik</title>
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="shortcut icon" href="favicon.ico" />
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
+  <link rel="manifest" href="site.webmanifest" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="stage" role="application" aria-label="Interaktiver 3D-Stromkreis. Ziehen zum Drehen, Klick auf Schalter oder Glühlampen zum Schalten und Herausdrehen.">
+    <canvas id="webgl"></canvas>
+    <div id="label-overlay" aria-hidden="false"></div>
+  </div>
+
+  <!-- Oberer Rand: gemeinsamer flexibler Container ohne Überlappung auf Mobilgeräten -->
+  <div class="hud-top-wrap">
+    <div class="hud-top-row">
+      <header class="hud hud-top-left" aria-label="Schaltungsart wählen">
+        <div class="brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <h1>Stromkreis 3D</h1>
+        </div>
+        <div class="segmented" role="group" aria-label="Schaltungsart">
+          <button type="button" class="seg-btn" data-circuit="simple" aria-pressed="false">Einfach</button>
+          <button type="button" class="seg-btn is-active" data-circuit="series" aria-pressed="true">Reihe</button>
+          <button type="button" class="seg-btn" data-circuit="parallel" aria-pressed="false">Parallel</button>
+        </div>
+      </header>
+
+      <nav class="hud tool-rail" aria-label="Darstellungsebenen">
+        <button type="button" class="icon-btn is-active" data-toggle="showElectrons" aria-pressed="true" title="Elektronenfluss (− → +) ein-/ausblenden" aria-label="Elektronenfluss">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="2.6" fill="currentColor"/><circle cx="17" cy="12" r="2.6" fill="currentColor"/><path d="M10.5 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>Elektronen</span>
+        </button>
+        <button type="button" class="icon-btn" data-toggle="showPotential" aria-pressed="false" title="Spannungspotenzial auf Leitungen farbig zeigen (Rot = hoch, Blau = niedrig)" aria-label="Spannungspotenzial">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5.5 13.5H12L11 21l7.5-10.5H12L13 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+          <span>Spannung</span>
+        </button>
+        <button type="button" class="icon-btn" data-toggle="showTechDirection" aria-pressed="false" title="Technische Stromrichtung (+ → −) als Pfeile einblenden" aria-label="Technische Stromrichtung">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>+ → −</span>
+        </button>
+        <button type="button" class="icon-btn is-active" id="btn-labels" aria-pressed="true" title="Messpunkte umschalten: Punkte → Werte → Aus" aria-label="Messpunkte umschalten">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="2.2" fill="currentColor"/><path d="M9.5 12H20M14 8h6M14 16h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span id="btn-labels-text">Punkte</span>
+        </button>
+        <button type="button" class="icon-btn" id="btn-reset" title="Ansicht zentrieren &amp; zurücksetzen (R)" aria-label="Ansicht zurücksetzen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 1 2.2 5.3M4.5 17.5V12H10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Kontexthinweis bei Mouseover auf 3D-Schalter oder 3D-Glühlampen -->
+  <div class="hover-hint" id="hover-hint" role="status" aria-live="polite">
+    Klick auf Schalter → Stromkreis öffnen
+  </div>
+
+  <!-- Gut lesbares Info-Fenster mit Live-Messwerten -->
+  <section class="hud hud-info" id="hud-info" hidden aria-live="polite">
+    <div class="hud-info__head">
+      <div>
+        <h2 id="info-title"></h2>
+        <span class="hud-info__sub mono" id="info-sub"></span>
+      </div>
+      <button type="button" class="info-close" id="info-close" aria-label="Schließen">×</button>
+    </div>
+    <p id="info-body"></p>
+  </section>
+
+  <!-- Unten zentriert: Sonnenverlauf-Spannungsregler + Lampenanzahl & Widerstand -->
+  <footer class="hud hud-slider" aria-label="Spannung und Bauteile steuern">
+    <div class="slider-meta">
+      <span class="end-label">0 V</span>
+      <div class="slider-status" id="slider-status" aria-live="polite">U = 6,0 V · I = 0,20 A · 2 Lampen leuchten</div>
+      <span class="end-label">12 V</span>
+    </div>
+    <div class="slider-row">
+      <input
+        id="voltage-slider"
+        type="range"
+        min="0"
+        max="12"
+        step="0.5"
+        value="6.0"
+        aria-label="Spannung der Quelle von 0 bis 12 Volt"
+      />
+      <button type="button" class="chip-btn" id="btn-lamp-count" title="Anzahl der Lampen umschalten (2 oder 3)">2 Lampen</button>
+      <button type="button" class="chip-btn mono" id="btn-resistance" title="Widerstand je Lampe umschalten (10 / 15 / 30 / 45 Ω)">R = 15 Ω</button>
+    </div>
+  </footer>
+
+  <!-- Offline-First: Lokale Three.js & OrbitControls ohne externe CDNs -->
+  <script src="vendor/three.min.js"></script>
+  <script src="vendor/OrbitControls.js"></script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

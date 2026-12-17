@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-  <meta name="description" content="Interaktiver 3D-Stromkreis (Sek I, Physik): Einfach-, Reihen- und Parallelschaltung mit Elektronenfluss, Spannungspotenzial, anklickbarem Schalter und herausdrehbaren Glühlampen." />
-  <meta name="theme-color" content="#152338" />
+  <meta name="description" content="Interaktiver Stromkreis-Baukasten (Sek I Physik): Selbst Stromkreise stecken, Kabel ziehen, Schalter umlegen, Lampen herausdrehen, Zeiger-Amperemeter nutzen und zwischen Labor- und DIN-Schaltplan wechseln." />
+  <meta name="theme-color" content="#ede9e0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Stromkreis 3D" />
-  <title>Stromkreis 3D · Sek I Physik</title>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Stromkreis-Labor" />
+  <title>Stromkreis-Labor · Baukasten Sek I</title>
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png" />
   <link rel="shortcut icon" href="favicon.ico" />
@@ -17,92 +17,123 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="stage" role="application" aria-label="Interaktiver 3D-Stromkreis. Ziehen zum Drehen, Klick auf Schalter oder Glühlampen zum Schalten und Herausdrehen.">
-    <canvas id="webgl"></canvas>
-    <div id="label-overlay" aria-hidden="false"></div>
+  <div id="stage" role="application" aria-label="Interaktives Stromkreis-Steckbrett zum selbst Bauen und Testen.">
+    <canvas id="board-canvas"></canvas>
   </div>
 
-  <!-- Oberer Rand: gemeinsamer flexibler Container ohne Überlappung auf Mobilgeräten -->
-  <div class="hud-top-wrap">
-    <div class="hud-top-row">
-      <header class="hud hud-top-left" aria-label="Schaltungsart wählen">
+  <!-- Oberer Bereich: Schaltungs-Vorlagen links, Ansichten rechts -->
+  <div class="top-wrap">
+    <div class="top-row">
+      <header class="card top-left" aria-label="Vorlagen">
         <div class="brand">
           <span class="brand-dot" aria-hidden="true"></span>
-          <h1>Stromkreis 3D</h1>
+          <h1>Stromkreis-Labor</h1>
         </div>
-        <div class="segmented" role="group" aria-label="Schaltungsart">
-          <button type="button" class="seg-btn" data-circuit="simple" aria-pressed="false">Einfach</button>
-          <button type="button" class="seg-btn is-active" data-circuit="series" aria-pressed="true">Reihe</button>
-          <button type="button" class="seg-btn" data-circuit="parallel" aria-pressed="false">Parallel</button>
+        <div class="segmented" role="group" aria-label="Start-Vorlagen">
+          <button type="button" class="seg-btn" data-preset="series" aria-pressed="false">Reihe</button>
+          <button type="button" class="seg-btn is-active" data-preset="parallel" aria-pressed="true">Parallel</button>
+          <button type="button" class="seg-btn" data-preset="mixed" aria-pressed="false">Gemischt</button>
+          <button type="button" class="seg-btn" data-preset="empty" aria-pressed="false">Leer</button>
         </div>
       </header>
 
-      <nav class="hud tool-rail" aria-label="Darstellungsebenen">
-        <button type="button" class="icon-btn is-active" data-toggle="showElectrons" aria-pressed="true" title="Elektronenfluss (− → +) ein-/ausblenden" aria-label="Elektronenfluss">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="2.6" fill="currentColor"/><circle cx="17" cy="12" r="2.6" fill="currentColor"/><path d="M10.5 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <nav class="card view-rail" aria-label="Ansichten">
+        <button type="button" class="view-btn is-active" data-toggle="showElectrons" aria-pressed="true" title="Elektronenbewegung (− → +) zeigen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="2.8" fill="currentColor"/><circle cx="17" cy="12" r="2.8" fill="currentColor"/><path d="M10.5 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           <span>Elektronen</span>
         </button>
-        <button type="button" class="icon-btn" data-toggle="showPotential" aria-pressed="false" title="Spannungspotenzial auf Leitungen farbig zeigen (Rot = hoch, Blau = niedrig)" aria-label="Spannungspotenzial">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5.5 13.5H12L11 21l7.5-10.5H12L13 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        <button type="button" class="view-btn" data-toggle="showPotential" aria-pressed="false" title="Spannungspotenzial farbig zeigen (Rot = hoch, Blau = 0 V)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3L5.5 13.5H12L11 21l7.5-10.5H12L13 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
           <span>Spannung</span>
         </button>
-        <button type="button" class="icon-btn" data-toggle="showTechDirection" aria-pressed="false" title="Technische Stromrichtung (+ → −) als Pfeile einblenden" aria-label="Technische Stromrichtung">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M14 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span>+ → −</span>
+        <button type="button" class="view-btn" data-toggle="schematicMode" aria-pressed="false" title="Zwischen Labor-Aufbau und DIN-Schaltplan wechseln">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.5 7.5l9 9M16.5 7.5l-9 9M2 12h3.5M18.5 12H22" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>Schaltplan</span>
         </button>
-        <button type="button" class="icon-btn is-active" id="btn-labels" aria-pressed="true" title="Messpunkte umschalten: Punkte → Werte → Aus" aria-label="Messpunkte umschalten">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="12" r="2.2" fill="currentColor"/><path d="M9.5 12H20M14 8h6M14 16h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-          <span id="btn-labels-text">Punkte</span>
-        </button>
-        <button type="button" class="icon-btn" id="btn-reset" title="Ansicht zentrieren &amp; zurücksetzen (R)" aria-label="Ansicht zurücksetzen">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 1 2.2 5.3M4.5 17.5V12H10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <button type="button" class="view-btn is-active" data-toggle="showValues" aria-pressed="true" title="Kompakte Messwerte an den Lampen ein-/ausblenden">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6.5" width="17" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.5 12h3M13.5 12h3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>Werte</span>
         </button>
       </nav>
     </div>
+
+    <!-- Kurzschluss-Sicherheitswarnung (nur bei Kurzschluss sichtbar) -->
+    <div class="short-banner" id="short-banner" hidden role="alert">
+      <strong>Kurzschluss!</strong> Sicherung ausgelöst – verbinde + und − immer über eine Lampe oder einen Widerstand.
+    </div>
   </div>
 
-  <!-- Kontexthinweis bei Mouseover auf 3D-Schalter oder 3D-Glühlampen -->
-  <div class="hover-hint" id="hover-hint" role="status" aria-live="polite">
-    Klick auf Schalter → Stromkreis öffnen
-  </div>
-
-  <!-- Gut lesbares Info-Fenster mit Live-Messwerten -->
-  <section class="hud hud-info" id="hud-info" hidden aria-live="polite">
-    <div class="hud-info__head">
+  <!-- Info-Karte für angeklicktes Bauteil -->
+  <section class="card info-card" id="hud-info" hidden aria-live="polite">
+    <div class="info-card__head">
       <div>
         <h2 id="info-title"></h2>
-        <span class="hud-info__sub mono" id="info-sub"></span>
+        <span class="info-card__sub mono" id="info-sub"></span>
       </div>
-      <button type="button" class="info-close" id="info-close" aria-label="Schließen">×</button>
+      <div class="info-card__actions">
+        <button type="button" class="mini-btn" id="info-rotate" title="Bauteil um 90° drehen">90°</button>
+        <button type="button" class="mini-btn" id="info-close" aria-label="Schließen">×</button>
+      </div>
     </div>
     <p id="info-body"></p>
   </section>
 
-  <!-- Unten zentriert: Sonnenverlauf-Spannungsregler + Lampenanzahl & Widerstand -->
-  <footer class="hud hud-slider" aria-label="Spannung und Bauteile steuern">
-    <div class="slider-meta">
-      <span class="end-label">0 V</span>
-      <div class="slider-status" id="slider-status" aria-live="polite">U = 6,0 V · I = 0,20 A · 2 Lampen leuchten</div>
-      <span class="end-label">12 V</span>
+  <!-- Unteres Baukasten-Dock: Werkzeuge + Spannungsregler (immer über Browser-Adressleiste!) -->
+  <footer class="bottom-dock" aria-label="Baukasten-Werkzeuge und Spannung">
+    <div class="tool-hint" id="tool-hint" aria-live="polite">
+      Tippe auf Schalter (umlegen), Lampen (herausdrehen) oder Bauteile (Messwerte)
     </div>
-    <div class="slider-row">
-      <input
-        id="voltage-slider"
-        type="range"
-        min="0"
-        max="12"
-        step="0.5"
-        value="6.0"
-        aria-label="Spannung der Quelle von 0 bis 12 Volt"
-      />
-      <button type="button" class="chip-btn" id="btn-lamp-count" title="Anzahl der Lampen umschalten (2 oder 3)">2 Lampen</button>
-      <button type="button" class="chip-btn mono" id="btn-resistance" title="Widerstand je Lampe umschalten (10 / 15 / 30 / 45 Ω)">R = 15 Ω</button>
+
+    <div class="card dock-panel">
+      <!-- Baukasten-Werkzeuge -->
+      <div class="tool-bar" role="toolbar" aria-label="Bauteile und Werkzeuge">
+        <button type="button" class="tool-btn is-active" data-tool="interact" aria-pressed="true" title="Testen &amp; Schalten (Taste 1)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 13V6.5a1.5 1.5 0 0 1 3 0V11m0-2.5a1.5 1.5 0 0 1 3 0V11m0-1.5a1.5 1.5 0 0 1 3 0V13a5 5 0 0 1-5 5h-1.2a5 5 0 0 1-4.3-2.5L5.2 12a1.4 1.4 0 0 1 2.1-1.7L8 11" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Testen</span>
+        </button>
+        <button type="button" class="tool-btn" data-tool="wire" aria-pressed="false" title="Kabel ziehen (Taste 2)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17h6a3 3 0 0 0 3-3v-4a3 3 0 0 1 3-3h4" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="4" cy="17" r="2" fill="currentColor"/><circle cx="20" cy="7" r="2" fill="currentColor"/></svg>
+          <span>Kabel</span>
+        </button>
+        <button type="button" class="tool-btn" data-tool="lamp" aria-pressed="false" title="Glühlampe stecken (Taste 3)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="10" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M9.5 15.2v2.3a2.5 2.5 0 0 0 5 0v-2.3M10 19.5h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+          <span>Lampe</span>
+        </button>
+        <button type="button" class="tool-btn" data-tool="switch" aria-pressed="false" title="Schalter stecken (Taste 4)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="14" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="18" cy="14" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7.8 13L17 7.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Schalter</span>
+        </button>
+        <button type="button" class="tool-btn" data-tool="resistor" aria-pressed="false" title="Widerstand stecken (Taste 5)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12H6m12 0h3.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="6" y="8.5" width="12" height="7" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
+          <span>Widerst.</span>
+        </button>
+        <button type="button" class="tool-btn" data-tool="ammeter" aria-pressed="false" title="Zeiger-Amperemeter stecken (Taste 6)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 14.5l3-5.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="12" cy="14.5" r="1.4" fill="currentColor"/></svg>
+          <span>Ampere</span>
+        </button>
+        <button type="button" class="tool-btn tool-btn--danger" data-tool="erase" aria-pressed="false" title="Bauteil oder Kabel entfernen (Taste 7)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Löschen</span>
+        </button>
+      </div>
+
+      <!-- Kausaler Spannungsregler (Sonnenverlauf-Prinzip) -->
+      <div class="voltage-bar">
+        <span class="voltage-label">Spannung</span>
+        <input
+          id="voltage-slider"
+          type="range"
+          min="0"
+          max="12"
+          step="0.5"
+          value="6.0"
+          aria-label="Spannung der Spannungsquelle in Volt"
+        />
+        <div class="voltage-readout mono" id="voltage-readout"><b>6,0 V</b> · <b>0,80 A</b></div>
+      </div>
     </div>
   </footer>
 
-  <!-- Offline-First: Lokale Three.js & OrbitControls ohne externe CDNs -->
-  <script src="vendor/three.min.js"></script>
-  <script src="vendor/OrbitControls.js"></script>
   <script type="module" src="main.js"></script>
 </body>
 </html>

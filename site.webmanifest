@@ -1,12 +1,12 @@
 {
-  "name": "Stromkreis 3D · Sek I Physik",
-  "short_name": "Stromkreis 3D",
-  "description": "Interaktiver, offline-fähiger 3D-Stromkreis (Einfach-, Reihen- und Parallelschaltung) mit Elektronenfluss.",
+  "name": "Stromkreis-Labor · Baukasten Sek I",
+  "short_name": "Stromkreis",
+  "description": "Interaktiver Stromkreis-Baukasten zum selbst Bauen und Testen mit Elektronenfluss, Zeiger-Amperemeter und DIN-Schaltplan.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#132033",
-  "theme_color": "#152338",
+  "background_color": "#ede9e0",
+  "theme_color": "#ede9e0",
   "icons": [
     {
       "src": "icons/icon-192.png",

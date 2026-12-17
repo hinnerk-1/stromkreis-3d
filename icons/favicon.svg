@@ -1,19 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="46%" r="68%">
-      <stop offset="0%" stop-color="#223856"/>
-      <stop offset="100%" stop-color="#0b1320"/>
+    <radialGradient id="bg" cx="50%" cy="42%" r="68%">
+      <stop offset="0%" stop-color="#f7f4ec"/>
+      <stop offset="100%" stop-color="#e2dacb"/>
     </radialGradient>
-    <radialGradient id="bulbGlow" cx="50%" cy="48%" r="50%">
-      <stop offset="0%" stop-color="#fff8d6" stop-opacity="0.95"/>
-      <stop offset="45%" stop-color="#ffc954" stop-opacity="0.52"/>
+    <radialGradient id="glow" cx="50%" cy="48%" r="50%">
+      <stop offset="0%" stop-color="#fff8c8" stop-opacity="0.98"/>
+      <stop offset="48%" stop-color="#ffc947" stop-opacity="0.58"/>
       <stop offset="100%" stop-color="#ff9922" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="wireGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ff5a4e"/>
-      <stop offset="50%" stop-color="#67d2ff"/>
-      <stop offset="100%" stop-color="#2d8cff"/>
-    </linearGradient>
     <clipPath id="roundClip">
       <rect x="0" y="0" width="512" height="512" rx="112" ry="112"/>
     </clipPath>
@@ -22,34 +17,32 @@
   <g clip-path="url(#roundClip)">
     <rect width="512" height="512" fill="url(#bg)"/>
 
-    <!-- Stromkreis-Rahmen -->
-    <rect x="78" y="96" width="356" height="320" rx="54" fill="none" stroke="url(#wireGrad)" stroke-width="18" stroke-opacity="0.72"/>
+    <!-- Steckbrett-Kante -->
+    <rect x="44" y="44" width="424" height="424" rx="52" fill="#fcfaf5" stroke="#cfc6b5" stroke-width="6"/>
 
-    <!-- Elektronen-Kugeln auf der Leitung -->
-    <g fill="#6de2ff">
-      <circle cx="152" cy="96" r="14"/>
-      <circle cx="360" cy="96" r="14"/>
-      <circle cx="434" cy="256" r="14"/>
-      <circle cx="340" cy="416" r="14"/>
-      <circle cx="172" cy="416" r="14"/>
-      <circle cx="78" cy="256" r="14"/>
+    <!-- Saubere Leiterbahn (Rot oben, Blau unten) -->
+    <path d="M 116 206 V 124 Q 116 106 134 106 H 378 Q 396 106 396 124 V 256" fill="none" stroke="#e5483d" stroke-width="20" stroke-linecap="round"/>
+    <path d="M 396 256 V 388 Q 396 406 378 406 H 134 Q 116 406 116 388 V 306" fill="none" stroke="#2574e8" stroke-width="20" stroke-linecap="round"/>
+
+    <!-- Blaue Elektronen auf der Leitung -->
+    <g fill="#0284c7" stroke="#ffffff" stroke-width="3">
+      <circle cx="192" cy="106" r="13"/>
+      <circle cx="320" cy="106" r="13"/>
+      <circle cx="396" cy="256" r="13"/>
+      <circle cx="316" cy="406" r="13"/>
+      <circle cx="192" cy="406" r="13"/>
     </g>
 
-    <!-- + und - Pol links auf der Leitung -->
-    <circle cx="78" cy="176" r="24" fill="#e84142"/>
-    <path d="M 67 176 H 89 M 78 165 V 187" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
-    <circle cx="78" cy="336" r="24" fill="#2b86f2"/>
-    <path d="M 67 336 H 89" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
+    <!-- + / - Buchsen links -->
+    <circle cx="116" cy="206" r="24" fill="#e54038"/>
+    <path d="M 105 206 H 127 M 116 195 V 217" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
+    <circle cx="116" cy="306" r="24" fill="#2574e8"/>
+    <path d="M 105 306 H 127" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
 
-    <!-- Strahlende Glühlampe im Zentrum -->
-    <circle cx="256" cy="238" r="136" fill="url(#bulbGlow)"/>
-    <circle cx="256" cy="236" r="76" fill="#ffe794" fill-opacity="0.28" stroke="#ffe7a8" stroke-width="7"/>
-    <!-- Glühwendel -->
-    <path d="M 232 292 L 232 238 C 232 208, 280 208, 280 238 L 280 292" fill="none" stroke="#fff6cf" stroke-width="9" stroke-linecap="round"/>
-    <path d="M 240 226 Q 256 206 272 226" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
-    <!-- Messing-Sockel -->
-    <rect x="220" y="294" width="72" height="44" rx="10" fill="#dcb45c"/>
-    <path d="M 226 310 H 286 M 226 324 H 286" stroke="#9e7a2e" stroke-width="5" stroke-linecap="round"/>
-    <rect x="234" y="338" width="44" height="14" rx="7" fill="#a88435"/>
+    <!-- Taktiles weißes Lampen-Modul mit strahlender Glühlampe -->
+    <rect x="172" y="172" width="168" height="168" rx="30" fill="#ffffff" stroke="#d4cab8" stroke-width="6"/>
+    <circle cx="256" cy="256" r="110" fill="url(#glow)"/>
+    <circle cx="256" cy="256" r="58" fill="#ffe89a" fill-opacity="0.6" stroke="#d49e32" stroke-width="6"/>
+    <path d="M 234 268 A 24 24 0 1 1 278 268" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round"/>
   </g>
 </svg>

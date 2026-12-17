@@ -1,137 +1,160 @@
-// Minimalistische Stellarium/Sonnenverlauf-Steuerung (<= 15 % Fläche, mobil- & tablet-optimiert)
-import { getCircuitInfo } from './labels.js';
+// UI-Steuerung für das taktile Stromkreis-Labor (Vorlagen, Werkzeuge, Spannung, Info-Karte)
+const fmt = (v, d = 1) => v.toFixed(d).replace('.', ',');
 
-const LABEL_MODE_TEXT = {
-  dots: 'Punkte',
-  all: 'Werte',
-  off: 'Aus',
-};
+function describeCell(cell, data, sim) {
+  if (!cell) return null;
+  if (cell.type === 'source') {
+    return {
+      title: 'Spannungsquelle (DC)',
+      sub: sim.shortCircuit
+        ? 'Kurzschluss! Sicherung ausgelöst'
+        : `U = ${fmt(sim.voltage, 1)} V · I_ges = ${fmt(sim.totalCurrent, 2)} A · P = ${fmt(sim.totalPower, 2)} W`,
+      body: sim.shortCircuit
+        ? 'Plus- und Minuspol sind ohne Verbraucher direkt verbunden. Der extrem hohe Strom hat die elektronische Sicherung ausgelöst – füge eine Lampe oder einen Widerstand ein.'
+        : 'Liefert die elektrische Spannung U als Antrieb für die freien Elektronen im Leiterkreis. Tipp: Mit einem Bauteil-Werkzeug auf die Quelle tippen dreht sie um 90°.',
+    };
+  }
+  if (cell.type === 'lamp') {
+    const installed = cell.installed !== false;
+    return {
+      title: 'Glühlampe',
+      sub: !installed
+        ? 'Herausgedreht · Kontakt unterbrochen'
+        : `U = ${fmt(data?.voltage || 0, 1)} V · I = ${fmt(data?.current || 0, 2)} A · R = ${cell.resistance || 15} Ω`,
+      body: !installed
+        ? 'Die Glühlampe ist aus der Fassung gedreht. In einer Reihenschaltung erlöschen dadurch alle Lampen; in einer Parallelschaltung leuchten die anderen Zweige einfach weiter.'
+        : 'Wandelt elektrische Energie in Licht und Wärme um. Klick im Test-Modus schraubt die Birne heraus – so lässt sich Reihe vs. Parallel direkt erforschen.',
+    };
+  }
+  if (cell.type === 'switch') {
+    return {
+      title: 'Schalter',
+      sub: cell.closed ? 'Geschlossen · Stromkreis leitend' : 'Offen · Stromkreis unterbrochen',
+      body: cell.closed
+        ? 'Der Metallkontakt schließt den Stromkreis. Klicke erneut, um den Schalter zu öffnen.'
+        : 'Der Stromkreis ist an dieser Stelle unterbrochen. Die Elektronen bleiben überall im Draht vorhanden, fließen aber nicht mehr gerichtet weiter.',
+    };
+  }
+  if (cell.type === 'resistor') {
+    return {
+      title: `Widerstand (${cell.resistance || 30} Ω)`,
+      sub: `U = ${fmt(data?.voltage || 0, 1)} V · I = ${fmt(data?.current || 0, 2)} A`,
+      body: 'Begrenzt die Stromstärke nach dem Ohmschen Gesetz (I = U / R). Ein Klick im Test-Modus schaltet den Widerstand zwischen 15 Ω, 30 Ω und 60 Ω um.',
+    };
+  }
+  if (cell.type === 'ammeter') {
+    return {
+      title: 'Amperemeter (Strommesser)',
+      sub: `Messwert: I = ${fmt(data?.current || 0, 2)} A`,
+      body: 'Misst die elektrische Stromstärke direkt in diesem Leitungszweig. Stecke ein Amperemeter in den Hauptzweig und eines in einen Nebenzweig, um die Stromaufteilung zu vergleichen!',
+    };
+  }
+  return null;
+}
 
-const LABEL_MODE_TITLE = {
-  dots: 'Messpunkte: Kompakt (Werte bei Hover/Klick) · Klick für alle Live-Werte',
-  all: 'Messpunkte: Alle Live-Werte sichtbar · Klick zum Ausblenden',
-  off: 'Messpunkte: Aus · Klick für kompakte Punkte',
-};
-
-export function createUI(store, { onResetCamera }) {
+export function createUI(store) {
   const els = {
-    typeBtns: Array.from(document.querySelectorAll('[data-circuit]')),
-    toolBtns: Array.from(document.querySelectorAll('[data-toggle]')),
-    labelsBtn: document.getElementById('btn-labels'),
-    labelsBtnText: document.getElementById('btn-labels-text'),
-    resetBtn: document.getElementById('btn-reset'),
+    presetBtns: Array.from(document.querySelectorAll('[data-preset]')),
+    viewBtns: Array.from(document.querySelectorAll('[data-toggle]')),
+    toolBtns: Array.from(document.querySelectorAll('[data-tool]')),
     slider: document.getElementById('voltage-slider'),
-    sliderStatus: document.getElementById('slider-status'),
-    lampCountBtn: document.getElementById('btn-lamp-count'),
-    resBtn: document.getElementById('btn-resistance'),
-    hoverHint: document.getElementById('hover-hint'),
+    readout: document.getElementById('voltage-readout'),
+    statusBanner: document.getElementById('short-banner'),
+    toolHint: document.getElementById('tool-hint'),
     infoCard: document.getElementById('hud-info'),
     infoTitle: document.getElementById('info-title'),
     infoSub: document.getElementById('info-sub'),
     infoBody: document.getElementById('info-body'),
+    infoRotate: document.getElementById('info-rotate'),
     infoClose: document.getElementById('info-close'),
   };
 
-  // Schaltungs-Switch: Einfach | Reihe | Parallel
-  els.typeBtns.forEach((btn) => {
+  els.presetBtns.forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      store.setCircuitType(btn.dataset.circuit);
+      store.loadPreset(btn.dataset.preset);
     });
   });
 
-  // Stellarium-Randwerkzeuge
-  els.toolBtns.forEach((btn) => {
+  els.viewBtns.forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       store.toggleFlag(btn.dataset.toggle);
     });
   });
 
-  if (els.labelsBtn) {
-    els.labelsBtn.addEventListener('click', (e) => {
+  els.toolBtns.forEach((btn) => {
+    btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      store.cycleLabelMode();
+      store.setTool(btn.dataset.tool);
     });
-  }
+  });
 
-  if (els.resetBtn) {
-    els.resetBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      onResetCamera();
-    });
-  }
-
-  // Sonnenverlauf-Spannungsregler (0 .. 12 V in Echtzeit)
   if (els.slider) {
     els.slider.addEventListener('input', (e) => {
       store.setVoltage(parseFloat(e.target.value));
     });
   }
 
-  // Kompakte Lampenanzahl (2 / 3) & Widerstand (10 / 15 / 30 / 45 Ohm)
-  if (els.lampCountBtn) {
-    els.lampCountBtn.addEventListener('click', (e) => {
+  if (els.infoRotate) {
+    els.infoRotate.addEventListener('click', (e) => {
       e.stopPropagation();
-      store.toggleLampCount();
-    });
-  }
-
-  if (els.resBtn) {
-    els.resBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      store.cycleResistance();
+      const sel = store.state.selectedCell;
+      if (!sel) return;
+      const cell = store.state.board.cells[sel.r]?.[sel.c];
+      if (!cell || cell.type === 'wire') return;
+      store.placeComponent(sel.c, sel.r, cell.type);
     });
   }
 
   if (els.infoClose) {
     els.infoClose.addEventListener('click', (e) => {
       e.stopPropagation();
-      store.setSelectedInfo(null);
+      store.setSelectedCell(null);
     });
   }
 
   // Tastaturkürzel
   window.addEventListener('keydown', (e) => {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
-    if (e.key === ' ') {
-      e.preventDefault();
-      store.toggleSwitch();
-    } else if (e.key === '1') {
-      store.setCircuitType('simple');
-    } else if (e.key === '2') {
-      store.setCircuitType('series');
-    } else if (e.key === '3') {
-      store.setCircuitType('parallel');
-    } else if (e.key === 'r' || e.key === 'R') {
-      onResetCamera();
-    } else if (e.key === 'Escape') {
-      store.setSelectedInfo(null);
-    }
+    if (e.key === '1') store.setTool('interact');
+    else if (e.key === '2') store.setTool('wire');
+    else if (e.key === '3') store.setTool('lamp');
+    else if (e.key === '4') store.setTool('switch');
+    else if (e.key === '5') store.setTool('resistor');
+    else if (e.key === '6') store.setTool('ammeter');
+    else if (e.key === '7' || e.key === 'Backspace') store.setTool('erase');
+    else if (e.key === 'Escape') store.setSelectedCell(null);
   });
 
+  const TOOL_HINTS = {
+    interact: 'Tippe auf Schalter (umlegen), Lampen (herausdrehen) oder Bauteile (Messwerte)',
+    wire: 'Ziehe über das Steckbrett, um Kabel, Ecken & Verzweigungen zu verlegen',
+    lamp: 'Tippe auf ein Feld für eine Glühlampe · erneuter Tipp dreht sie um 90°',
+    switch: 'Tippe auf ein Feld für einen Schalter · erneuter Tipp dreht ihn um 90°',
+    resistor: 'Tippe auf ein Feld für einen Widerstand · erneuter Tipp dreht ihn um 90°',
+    ammeter: 'Tippe auf ein Feld für ein Zeiger-Amperemeter · misst live den Zweigstrom',
+    erase: 'Tippe oder ziehe über Kabel und Bauteile, um sie zu entfernen',
+  };
+
   function sync(state, sim) {
-    els.typeBtns.forEach((btn) => {
-      const active = btn.dataset.circuit === state.circuitType;
+    els.presetBtns.forEach((btn) => {
+      const active = btn.dataset.preset === state.preset;
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
 
-    els.toolBtns.forEach((btn) => {
+    els.viewBtns.forEach((btn) => {
       const active = Boolean(state[btn.dataset.toggle]);
       btn.classList.toggle('is-active', active);
       btn.setAttribute('aria-pressed', String(active));
     });
 
-    if (els.labelsBtn) {
-      const lm = state.labelMode;
-      els.labelsBtn.classList.toggle('is-active', lm !== 'off');
-      els.labelsBtn.setAttribute('aria-pressed', String(lm !== 'off'));
-      els.labelsBtn.title = LABEL_MODE_TITLE[lm] || '';
-      if (els.labelsBtnText) {
-        els.labelsBtnText.textContent = LABEL_MODE_TEXT[lm] || 'Punkte';
-      }
-    }
+    els.toolBtns.forEach((btn) => {
+      const active = btn.dataset.tool === state.tool;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    });
 
     if (els.slider) {
       if (document.activeElement !== els.slider) {
@@ -140,66 +163,35 @@ export function createUI(store, { onResetCamera }) {
       els.slider.style.setProperty('--val', `${((state.voltage / 12) * 100).toFixed(1)}%`);
     }
 
-    // Lampenanzahl-Chip nur bei Reihe / Parallel einblenden
-    if (els.lampCountBtn) {
-      const showCount = state.circuitType !== 'simple';
-      els.lampCountBtn.hidden = !showCount;
-      els.lampCountBtn.textContent = `${state.lampCount} Lampen`;
+    if (els.readout && sim) {
+      const uStr = fmt(sim.voltage, 1);
+      const iStr = fmt(sim.totalCurrent, 2);
+      els.readout.innerHTML = sim.shortCircuit
+        ? `<span class="val-danger">Kurzschluss!</span>`
+        : `<span><b>${uStr} V</b></span><span class="sep">·</span><span><b>${iStr} A</b></span>`;
     }
 
-    if (els.resBtn) {
-      els.resBtn.textContent = `R = ${state.lampResistance} Ω`;
+    if (els.statusBanner && sim) {
+      els.statusBanner.hidden = !sim.shortCircuit;
     }
 
-    // Kompakte Echtzeit-Telemetrie
-    if (els.sliderStatus && sim) {
-      const uStr = sim.voltage.toFixed(1).replace('.', ',');
-      const iStr = sim.totalCurrent.toFixed(2).replace('.', ',');
-      let stateHtml = '';
-      if (!state.switchClosed) {
-        stateHtml = `<span class="status-warn">Schalter offen</span>`;
-      } else if (sim.voltage < 0.05) {
-        stateHtml = `<span class="status-muted">Keine Spannung</span>`;
-      } else if (sim.litCount === 0) {
-        stateHtml = `<span class="status-warn">Kreis unterbrochen</span>`;
-      } else {
-        const lampWord = sim.litCount === 1 ? 'Lampe leuchtet' : 'Lampen leuchten';
-        stateHtml = `<span class="status-ok">${sim.litCount} ${lampWord}</span>`;
-      }
-      els.sliderStatus.innerHTML =
-        `<span class="mono">U = ${uStr} V</span>` +
-        `<span class="sep">·</span>` +
-        `<span class="mono">I = ${iStr} A</span>` +
-        `<span class="sep">·</span>` +
-        stateHtml;
+    if (els.toolHint) {
+      els.toolHint.textContent = TOOL_HINTS[state.tool] || '';
     }
 
-    // Hover-Hinweis für direkte 3D-Manipulation (Schalter & Lampen)
-    if (els.hoverHint) {
-      const t = state.hoveredTarget;
-      if (t?.type === 'switch') {
-        els.hoverHint.textContent = state.switchClosed
-          ? 'Klick auf Schalter → Stromkreis öffnen'
-          : 'Klick auf Schalter → Stromkreis schließen';
-        els.hoverHint.classList.add('is-visible');
-      } else if (t?.type === 'lamp') {
-        const installed = state.lampInstalled[t.index];
-        els.hoverHint.textContent = installed
-          ? `Klick auf Lampe L${t.index + 1} → herausdrehen (unterbrechen)`
-          : `Klick auf Lampe L${t.index + 1} → wieder einschrauben`;
-        els.hoverHint.classList.add('is-visible');
-      } else {
-        els.hoverHint.classList.remove('is-visible');
-      }
-    }
-
-    // Großes, gut lesbares Info-Fenster mit Live-Werten
+    // Info-Karte
     if (els.infoCard && sim) {
-      const info = state.selectedInfoId ? getCircuitInfo(state.selectedInfoId, state, sim) : null;
+      const sel = state.selectedCell;
+      const cell = sel ? state.board.cells[sel.r]?.[sel.c] : null;
+      const data = sel ? sim.cellData.get(`${sel.c},${sel.r}`) : null;
+      const info = describeCell(cell, data, sim);
       if (info) {
         els.infoTitle.textContent = info.title;
         els.infoSub.textContent = info.sub;
         els.infoBody.textContent = info.body;
+        if (els.infoRotate) {
+          els.infoRotate.hidden = !cell || cell.type === 'wire';
+        }
         els.infoCard.hidden = false;
       } else {
         els.infoCard.hidden = true;

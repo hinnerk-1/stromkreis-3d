@@ -1,32 +1,33 @@
-// Zentraler reaktiver Zustand für den interaktiven 3D-Stromkreis (Sek I, KC Niedersachsen)
+// Zentraler reaktiver Zustand für den interaktiven Stromkreis-Baukasten (Sek I Physik)
+import {
+  buildPresetBoard,
+  guessOrientation,
+  autoConnectNeighbors,
+  pruneDisconnectedWires,
+} from './presets.js';
+import { OPPOSITE } from './solver.js';
 
-export const RESISTANCE_STEPS = [10, 15, 30, 45];
+export const RESISTOR_VALUES = [15, 30, 60];
 
 export function createStore() {
   const state = {
-    // Schaltungsart: 'simple' | 'series' | 'parallel'
-    circuitType: 'series',
-    // Anzahl Lampen in Reihe/Parallel (2 oder 3; bei 'simple' automatisch 1)
-    lampCount: 2,
-
-    // Kausale elektrische Größen
+    preset: 'parallel',
+    board: buildPresetBoard('parallel'),
     voltage: 6.0, // 0 .. 12 V
-    lampResistance: 15, // Ohm je Glühlampe
 
-    // Direkt manipulierbare 3D-Bauteile
-    switchClosed: true,
-    // true = eingeschraubt (Kontakt geschlossen), false = herausgedreht (unterbrochen!)
-    lampInstalled: [true, true, true],
+    // Aktives Werkzeug im Baukasten-Dock:
+    // 'interact' | 'wire' | 'lamp' | 'switch' | 'resistor' | 'ammeter' | 'erase'
+    tool: 'interact',
 
-    // Didaktische Ebenen (Stellarium-Werkzeuge)
-    showElectrons: true,       // Physikalische Elektronenbewegung (- -> +)
-    showPotential: false,      // Spannungspotenzial-Farben auf den Leitungen
-    showTechDirection: false,  // Technische Stromrichtung (+ -> -) für Jg. 7/8
-    labelMode: 'dots',         // 'dots' | 'all' | 'off'
+    // Didaktische Ansichtsebenen
+    showElectrons: true,
+    showPotential: false,
+    schematicMode: false, // false = Taktiles Hardware-Labor, true = DIN-Schaltplan!
+    showValues: true,     // Kompakte Messwert-Badges an Lampen/Quelle
 
-    // Interaktion
-    hoveredTarget: null,       // { type: 'switch' } | { type: 'lamp', index } | null
-    selectedInfoId: null,      // 'quelle' | 'schalter' | 'lampe_0' | ... | 'knoten'
+    // Interaktion & Info
+    hoveredCell: null,    // { c, r } | null
+    selectedCell: null,   // { c, r } | null -> zeigt großes Info-Fenster
   };
 
   const listeners = new Set();
@@ -42,51 +43,23 @@ export function createStore() {
     return () => listeners.delete(fn);
   }
 
-  function setCircuitType(type) {
-    if (type !== 'simple' && type !== 'series' && type !== 'parallel') return;
-    if (state.circuitType === type) return;
-    state.circuitType = type;
-    // Beim Wechsel alle Lampen wieder sauber einschrauben, damit der neue Aufbau direkt leuchtet
-    state.lampInstalled = [true, true, true];
-    state.selectedInfoId = null;
-    notify('circuitType');
+  function loadPreset(presetId) {
+    state.preset = presetId;
+    state.board = buildPresetBoard(presetId);
+    state.selectedCell = null;
+    // Bei "Leer" direkt auf das Kabel-Werkzeug schalten, sonst auf Bedienen/Testen
+    state.tool = presetId === 'empty' ? 'wire' : 'interact';
+    notify('preset');
   }
 
-  function setLampCount(count) {
-    const next = count === 3 ? 3 : 2;
-    if (state.lampCount === next) return;
-    state.lampCount = next;
-    state.lampInstalled = [true, true, true];
-    notify('lampCount');
-  }
-
-  function toggleLampCount() {
-    setLampCount(state.lampCount === 2 ? 3 : 2);
+  function setTool(tool) {
+    state.tool = tool;
+    notify('tool');
   }
 
   function setVoltage(v) {
-    const clamped = Math.max(0, Math.min(12, Math.round(v * 10) / 10));
-    state.voltage = clamped;
+    state.voltage = Math.max(0, Math.min(12, Math.round(v * 2) / 2));
     notify('voltage');
-  }
-
-  function cycleResistance() {
-    const idx = RESISTANCE_STEPS.indexOf(state.lampResistance);
-    state.lampResistance = RESISTANCE_STEPS[(idx + 1) % RESISTANCE_STEPS.length];
-    notify('resistance');
-  }
-
-  function toggleSwitch() {
-    state.switchClosed = !state.switchClosed;
-    notify('switch');
-    return state.switchClosed;
-  }
-
-  function toggleLampInstalled(index) {
-    if (index < 0 || index >= 3) return;
-    state.lampInstalled[index] = !state.lampInstalled[index];
-    notify('lampInstalled');
-    return state.lampInstalled[index];
   }
 
   function toggleFlag(key) {
@@ -96,38 +69,166 @@ export function createStore() {
     }
   }
 
-  function cycleLabelMode() {
-    const order = ['dots', 'all', 'off'];
-    state.labelMode = order[(order.indexOf(state.labelMode) + 1) % order.length];
-    notify('labelMode');
-  }
-
-  function setHoveredTarget(target) {
-    const prevKey = state.hoveredTarget ? `${state.hoveredTarget.type}:${state.hoveredTarget.index ?? ''}` : '';
-    const nextKey = target ? `${target.type}:${target.index ?? ''}` : '';
-    if (prevKey === nextKey) return;
-    state.hoveredTarget = target;
+  function setHoveredCell(cellPos) {
+    const prev = state.hoveredCell;
+    if ((prev?.c ?? -1) === (cellPos?.c ?? -1) && (prev?.r ?? -1) === (cellPos?.r ?? -1)) return;
+    state.hoveredCell = cellPos;
     notify('hover');
   }
 
-  function setSelectedInfo(id) {
-    state.selectedInfoId = state.selectedInfoId === id ? null : id;
+  function setSelectedCell(cellPos) {
+    if (
+      cellPos &&
+      state.selectedCell &&
+      state.selectedCell.c === cellPos.c &&
+      state.selectedCell.r === cellPos.r
+    ) {
+      state.selectedCell = null;
+    } else {
+      state.selectedCell = cellPos;
+    }
     notify('selection');
+  }
+
+  // Bauteil setzen oder bestehendes Bauteil desselben Typs um 90° drehen
+  function placeComponent(c, r, type) {
+    const { cols, rows, cells } = state.board;
+    if (c < 0 || c >= cols || r < 0 || r >= rows) return;
+    const existing = cells[r][c];
+
+    // Spannungsquelle nicht überschreiben, sondern drehen (h <-> v)
+    if (existing && existing.type === 'source') {
+      existing.orient = existing.orient === 'v' ? 'h' : 'v';
+      pruneDisconnectedWires(state.board);
+      autoConnectNeighbors(state.board, c, r);
+      state.preset = 'custom';
+      notify('board');
+      return;
+    }
+
+    // Gleicher Typ auf demselben Feld -> 90° drehen!
+    if (existing && existing.type === type) {
+      existing.orient = existing.orient === 'h' ? 'v' : 'h';
+      pruneDisconnectedWires(state.board);
+      autoConnectNeighbors(state.board, c, r);
+      state.preset = 'custom';
+      notify('board');
+      return;
+    }
+
+    const orient = guessOrientation(state.board, c, r);
+    if (type === 'lamp') {
+      cells[r][c] = { type: 'lamp', orient, resistance: 15, installed: true };
+    } else if (type === 'switch') {
+      cells[r][c] = { type: 'switch', orient, closed: true };
+    } else if (type === 'resistor') {
+      cells[r][c] = { type: 'resistor', orient, resistance: 30 };
+    } else if (type === 'ammeter') {
+      cells[r][c] = { type: 'ammeter', orient };
+    }
+
+    pruneDisconnectedWires(state.board);
+    autoConnectNeighbors(state.board, c, r);
+    state.preset = 'custom';
+    notify('board');
+  }
+
+  // Zwei benachbarte Zellen beim Kabel-Ziehen sauber miteinander verbinden
+  function connectCellsWithWire(c1, r1, c2, r2) {
+    const { cols, rows, cells } = state.board;
+    if (c1 < 0 || c1 >= cols || r1 < 0 || r1 >= rows) return;
+    if (c2 < 0 || c2 >= cols || r2 < 0 || r2 >= rows) return;
+    const dc = c2 - c1;
+    const dr = r2 - r1;
+    let d1 = null;
+    if (dc === 1 && dr === 0) d1 = 'E';
+    else if (dc === -1 && dr === 0) d1 = 'W';
+    else if (dc === 0 && dr === 1) d1 = 'S';
+    else if (dc === 0 && dr === -1) d1 = 'N';
+    if (!d1) return;
+    const d2 = OPPOSITE[d1];
+
+    // Wenn Zelle 1 leer ist, Kabel anlegen
+    if (!cells[r1][c1]) {
+      cells[r1][c1] = { type: 'wire', ports: { N: false, E: false, S: false, W: false } };
+    }
+    if (cells[r1][c1].type === 'wire') {
+      cells[r1][c1].ports[d1] = true;
+    }
+
+    // Wenn Zelle 2 leer ist, Kabel anlegen
+    if (!cells[r2][c2]) {
+      cells[r2][c2] = { type: 'wire', ports: { N: false, E: false, S: false, W: false } };
+    }
+    if (cells[r2][c2].type === 'wire') {
+      cells[r2][c2].ports[d2] = true;
+    }
+
+    state.preset = 'custom';
+    notify('board');
+  }
+
+  // Kachel löschen (Quelle bleibt geschützt, kann aber mit Klick gedreht werden)
+  function eraseCell(c, r) {
+    const { cols, rows, cells } = state.board;
+    if (c < 0 || c >= cols || r < 0 || r >= rows) return;
+    const existing = cells[r][c];
+    if (!existing || existing.type === 'source') return;
+    cells[r][c] = null;
+    pruneDisconnectedWires(state.board);
+    if (state.selectedCell && state.selectedCell.c === c && state.selectedCell.r === r) {
+      state.selectedCell = null;
+    }
+    state.preset = 'custom';
+    notify('board');
+  }
+
+  // Direkte Interaktion im Bedien-Modus ('interact'):
+  // - Schalter -> auf/zu
+  // - Lampe -> herausdrehen / einschrauben
+  // - Widerstand -> Wert durchschalten (15 / 30 / 60 Ohm)
+  // - Quelle / Amperemeter / Leitung -> Info-Karte mit Live-Messwerten
+  function interactWithCell(c, r) {
+    const cell = state.board.cells[r]?.[c];
+    if (!cell) {
+      state.selectedCell = null;
+      notify('selection');
+      return;
+    }
+    if (cell.type === 'switch') {
+      cell.closed = !cell.closed;
+      state.selectedCell = { c, r };
+      notify('board');
+      return;
+    }
+    if (cell.type === 'lamp') {
+      cell.installed = cell.installed === false ? true : false;
+      state.selectedCell = { c, r };
+      notify('board');
+      return;
+    }
+    if (cell.type === 'resistor') {
+      const idx = RESISTOR_VALUES.indexOf(cell.resistance || 30);
+      cell.resistance = RESISTOR_VALUES[(idx + 1) % RESISTOR_VALUES.length];
+      state.selectedCell = { c, r };
+      notify('board');
+      return;
+    }
+    setSelectedCell({ c, r });
   }
 
   return {
     state,
     subscribe,
-    setCircuitType,
-    setLampCount,
-    toggleLampCount,
+    loadPreset,
+    setTool,
     setVoltage,
-    cycleResistance,
-    toggleSwitch,
-    toggleLampInstalled,
     toggleFlag,
-    cycleLabelMode,
-    setHoveredTarget,
-    setSelectedInfo,
+    setHoveredCell,
+    setSelectedCell,
+    placeComponent,
+    connectCellsWithWire,
+    eraseCell,
+    interactWithCell,
   };
 }
